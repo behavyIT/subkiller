@@ -45,7 +45,7 @@ python -m pip install -r requirements.txt
 cp -n .env.example .env
 ```
 
-Создайте бота командой `/newbot` у [@BotFather](https://t.me/BotFather). Скопируйте токен в поле `BOT_TOKEN` файла `.env` и сохраните его. Сам файл `.env` в GitHub загружать не нужно.
+Создайте бота командой `/newbot` у [@BotFather](https://t.me/BotFather). Скопируйте токен в поле `BOT_TOKEN` файла `.env` и сохраните его.
 
 ```bash
 python bot/main.py
