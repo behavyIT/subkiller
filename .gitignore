@@ -9,3 +9,7 @@ venv/
 .idea/
 .vscode/
 .Rhistory
+*.db-*
+*.sqlite3-*
+.pytest_cache/
+.ruff_cache/
