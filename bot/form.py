@@ -1,6 +1,7 @@
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
+from . import config
 from .billing import CATEGORIES, PERIODS, details
 from .recognition import parse_date, parse_price
 from .storage import Subscription
@@ -117,11 +118,11 @@ async def prompt(message, state, draft, today, field=None):
         )
 
 
-async def advance(message, state, store, settings):
+async def advance(message, state, store):
     data = await state.get_data()
     draft, field = data["draft"], data["field"]
     text = (message.text or "").strip()
-    today = settings.today()
+    today = config.today()
     if text == CANCEL:
         await state.clear()
         await message.answer("Добавление отменено.", reply_markup=ReplyKeyboardRemove())

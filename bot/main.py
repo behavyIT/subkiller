@@ -12,28 +12,30 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.fsm.storage.memory import SimpleEventIsolation
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from bot.config import Settings
+from bot import config
 from bot.reminders import notify
 from bot.storage import Store
 from bot.telegram import COMMANDS, router
 
 
 async def run():
-    settings = Settings.load()
-    store = Store(settings.database)
+    if not config.BOT_TOKEN:
+        raise SystemExit("Укажите BOT_TOKEN от @BotFather в файле .env")
+
+    store = Store(config.DATABASE_PATH)
     dp = Dispatcher(events_isolation=SimpleEventIsolation())
-    dp.include_router(router(store, settings))
-    scheduler = AsyncIOScheduler(timezone=settings.zone)
+    dp.include_router(router(store))
+    scheduler = AsyncIOScheduler(timezone=config.TIMEZONE)
     async with Bot(
-        settings.token, default=DefaultBotProperties(link_preview_is_disabled=True)
+        config.BOT_TOKEN, default=DefaultBotProperties(link_preview_is_disabled=True)
     ) as bot:
         await bot.set_my_commands(COMMANDS)
         scheduler.add_job(
             notify,
             "interval",
             minutes=5,
-            args=(bot, store, settings),
-            next_run_time=datetime.now(settings.zone),
+            args=(bot, store),
+            next_run_time=datetime.now(config.TIMEZONE),
         )
         scheduler.start()
         try:

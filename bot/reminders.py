@@ -3,6 +3,7 @@ from datetime import datetime
 
 from aiogram.exceptions import TelegramAPIError
 
+from . import config
 from .billing import cost, next_payment
 
 logger = logging.getLogger(__name__)
@@ -32,10 +33,10 @@ def reminders(sub, today):
     return events
 
 
-async def notify(bot, store, settings, now=None):
+async def notify(bot, store, now=None):
     if now is None:
-        now = datetime.now(settings.zone)
-    if now.hour < settings.hour:
+        now = datetime.now(config.TIMEZONE)
+    if now.hour < config.REMINDER_HOUR:
         return
 
     today = now.date()

@@ -12,6 +12,7 @@ from aiogram.types import (
     ReplyKeyboardRemove,
 )
 
+from . import config
 from .billing import details, next_payment, report, totals
 from .form import Form, advance, currency, prompt
 from .rates import daily_rates
@@ -93,7 +94,7 @@ async def confirm_delete(message, sub, page):
     )
 
 
-def router(store, settings):
+def router(store):
     ui = Router()
     ui.message.filter(F.chat.type == "private")
     ui.callback_query.filter(F.message.chat.type == "private")
@@ -104,16 +105,19 @@ def router(store, settings):
         if command.command == "cancel":
             text = "Ввод отменён."
         else:
-            text = HELP + f"\n\nНапоминания с {settings.hour:02}:00 · {settings.zone}."
+            text = (
+                HELP
+                + f"\n\nНапоминания с {config.REMINDER_HOUR:02}:00 · {config.TIMEZONE}."
+            )
         await message.answer(text, reply_markup=ReplyKeyboardRemove())
 
     @ui.message(Command("add"))
     async def add(message: Message, state: FSMContext):
-        await prompt(message, state, {}, settings.today())
+        await prompt(message, state, {}, config.today())
 
     @ui.message(Command("list", "remove"))
     async def show(message: Message, command: CommandObject):
-        text, keys = listing(store, message.chat.id, settings.today(), command.command)
+        text, keys = listing(store, message.chat.id, config.today(), command.command)
         await message.answer(text, reply_markup=keys)
 
     @ui.callback_query(
@@ -132,7 +136,7 @@ def router(store, settings):
                 await confirm_delete(callback.message, sub, page)
                 return
             mode = "list"
-        text, keys = listing(store, owner, settings.today(), mode, int(page))
+        text, keys = listing(store, owner, config.today(), mode, int(page))
         await callback.answer()
         if callback.message.text != text or callback.message.reply_markup != keys:
             await callback.message.edit_text(text, reply_markup=keys)
@@ -149,7 +153,7 @@ def router(store, settings):
         if command.command == "convert":
             try:
                 target = currency((command.args or "RUB").strip())
-                day, rates = await asyncio.to_thread(daily_rates, settings.today())
+                day, rates = await asyncio.to_thread(daily_rates, config.today())
                 groups = totals(subs, target, rates)
             except ValueError as error:
                 await message.answer(str(error))
@@ -173,11 +177,11 @@ def router(store, settings):
 
     @ui.message(Form.active)
     async def fill(message: Message, state: FSMContext):
-        await advance(message, state, store, settings)
+        await advance(message, state, store)
 
     @ui.message()
     async def parse(message: Message, state: FSMContext):
-        draft = extract(message.text, settings.today())
+        draft = extract(message.text, config.today())
         if not draft:
             await message.answer(
                 "Не нашёл данных подписки. Пришлите уведомление или выберите /add."
@@ -186,6 +190,6 @@ def router(store, settings):
         await message.answer(
             "Нашёл данные подписки. Уточните недостающее и проверьте результат."
         )
-        await prompt(message, state, draft, settings.today())
+        await prompt(message, state, draft, config.today())
 
     return ui

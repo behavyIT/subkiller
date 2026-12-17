@@ -1,6 +1,4 @@
-from typing import ClassVar
-
-from sqlalchemy import Boolean, Column, Date, Integer, String, create_engine
+from sqlalchemy import Boolean, Column, Date, Integer, String, create_engine, select
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 Base = declarative_base()
@@ -8,7 +6,7 @@ Base = declarative_base()
 
 class Subscription(Base):
     __tablename__ = "subscriptions"
-    __table_args__: ClassVar = {"sqlite_autoincrement": True}
+    __table_args__ = ({"sqlite_autoincrement": True},)
 
     id = Column(Integer, primary_key=True)
     owner = Column(Integer, nullable=False, index=True)
@@ -32,33 +30,37 @@ class Store:
         self.session = sessionmaker(bind=self.engine, expire_on_commit=False)
 
     def add(self, owner, **values):
-        with self.session.begin() as db:
+        with self.session() as db:
             sub = Subscription(owner=owner, **values)
             db.add(sub)
+            db.commit()
         return sub
 
     def subscriptions(self, owner=None):
+        query = select(Subscription).order_by(Subscription.id)
+        if owner is not None:
+            query = query.where(Subscription.owner == owner)
         with self.session() as db:
-            query = db.query(Subscription)
-            if owner is not None:
-                query = query.filter_by(owner=owner)
-            return query.order_by(Subscription.id).all()
+            return db.scalars(query).all()
 
     def change(self, owner, ident, action):
-        with self.session.begin() as db:
-            sub = db.query(Subscription).filter_by(id=ident, owner=owner).first()
-            if sub is None:
+        with self.session() as db:
+            sub = db.get(Subscription, ident)
+            if sub is None or sub.owner != owner:
                 return None
+            if action == "ask":
+                return sub
             if action == "delete":
                 db.delete(sub)
             elif action == "unused":
                 sub.unused = True
             elif action == "used":
                 sub.unused = False
+            db.commit()
             return sub
 
     def mark_sent(self, ident, day, payment, trial):
-        with self.session.begin() as db:
+        with self.session() as db:
             sub = db.get(Subscription, ident)
             if sub is None:
                 return
@@ -66,3 +68,4 @@ class Store:
                 sub.notified_payment = day
             if trial:
                 sub.notified_trial = day
+            db.commit()

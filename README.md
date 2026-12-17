@@ -76,13 +76,3 @@ python analysis.py
 Оба CSV-файла уже есть в репозитории. Команда `python generate_data.py` из папки `analysis` заново создаст их и перезапишет текущие данные.
 
 При выборе параметров для генерации я ориентировался на [исследование C+R Research](https://www.cnbc.com/2022/09/06/consumers-underestimate-monthly-subscription-costs-by-at-least-100.html), [материал Self Financial о неиспользуемых подписках](https://self.inc/info/cost-of-unused-paid-subscriptions) и [статистику Walnut](https://walnutinvest.com/stats/subscription-spending-statistics).
-
-## Тесты
-
-[Тесты](tests/) проверяют диалоги с ботом, даты списаний, напоминания и пересчёт валют. Они используют временную базу и имитируют ответы Telegram и Банка России. Токен для запуска тестов не нужен. Команды выполняйте из корня проекта.
-
-```bash
-python -m pip install -r requirements-dev.txt
-python -m pytest -q
-ruff check bot tests
-```
