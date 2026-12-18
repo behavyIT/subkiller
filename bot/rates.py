@@ -2,17 +2,20 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from xml.etree import ElementTree
 
-import requests
+import aiohttp
 
 URL = "https://www.cbr.ru/scripts/XML_daily.asp"
 
 
-def daily_rates(today):
+async def daily_rates(today):
     try:
         params = {"date_req": today.strftime("%d/%m/%Y")}
-        response = requests.get(URL, params=params, timeout=8)
-        response.raise_for_status()
-        root = ElementTree.fromstring(response.content)
+        timeout = aiohttp.ClientTimeout(total=8)
+        async with aiohttp.request(
+            "GET", URL, params=params, timeout=timeout
+        ) as response:
+            response.raise_for_status()
+            root = ElementTree.fromstring(await response.read())
         day = datetime.strptime(root.attrib["Date"], "%d.%m.%Y").date()
         rates = {"RUB": Decimal(1)}
 
@@ -32,7 +35,8 @@ def daily_rates(today):
             raise ValueError
         return day, rates
     except (
-        requests.RequestException,
+        aiohttp.ClientError,
+        TimeoutError,
         ElementTree.ParseError,
         KeyError,
         ValueError,

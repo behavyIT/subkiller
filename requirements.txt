@@ -2,8 +2,6 @@ numpy
 pandas
 matplotlib
 aiogram>=3.13,<4
-SQLAlchemy>=2.0,<3
-APScheduler>=3.10,<4
+aiohttp>=3.9,<4
 python-dotenv>=1,<2
-requests>=2.32,<3
 tzdata

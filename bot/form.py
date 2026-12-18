@@ -1,10 +1,9 @@
-from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
-from . import config
+from . import storage
 from .billing import CATEGORIES, PERIODS, details
 from .recognition import parse_date, parse_price
-from .storage import Subscription
+from .reminders import today
 
 FIELDS = {
     "name": "Сервис",
@@ -35,10 +34,7 @@ CHOICES = {
 }
 SAVE = "Сохранить"
 CANCEL = "Отмена"
-
-
-class Form(StatesGroup):
-    active = State()
+drafts = {}
 
 
 def keyboard(options, width=2):
@@ -93,7 +89,7 @@ def validate(field, text, draft, today):
     raise ValueError("Выберите вариант на клавиатуре.")
 
 
-async def prompt(message, state, draft, today, field=None):
+async def prompt(message, draft, field=None, notice=""):
     if draft.get("trial") and draft.get("first") and draft["trial"] > draft["first"]:
         del draft["trial"]
     if field is None:
@@ -101,16 +97,17 @@ async def prompt(message, state, draft, today, field=None):
             if key not in draft:
                 field = key
                 break
-    await state.set_state(Form.active)
-    await state.set_data({"draft": draft, "field": field})
+    drafts[message.chat.id] = (draft, field)
     if field:
         options = CHOICES.get(field, [])
         if field == "first" and draft.get("trial"):
             options = [draft["trial"].strftime("%d.%m.%Y")]
         width = 3 if field in ("currency", "lead") else 2
-        await message.answer(PROMPTS[field], reply_markup=keyboard(options, width))
+        await message.answer(
+            notice + PROMPTS[field], reply_markup=keyboard(options, width)
+        )
     else:
-        text = details(Subscription(**draft), today)
+        text = details(draft, today())
         await message.answer(
             f"Проверьте подписку\n\n{text}\nНапоминание за {draft['lead']} дн.\n\n"
             "Сохраните или выберите поле для исправления.",
@@ -118,29 +115,27 @@ async def prompt(message, state, draft, today, field=None):
         )
 
 
-async def advance(message, state, store):
-    data = await state.get_data()
-    draft, field = data["draft"], data["field"]
-    text = (message.text or "").strip()
-    today = config.today()
+async def advance(message, db):
+    owner = message.chat.id
+    draft, field = drafts[owner]
+    text = message.text.strip()
     if text == CANCEL:
-        await state.clear()
+        del drafts[owner]
         await message.answer("Добавление отменено.", reply_markup=ReplyKeyboardRemove())
         return
     if field:
         try:
-            draft[field] = validate(field, text, draft, today)
+            draft[field] = validate(field, text, draft, today())
         except ValueError as exc:
             await message.answer(str(exc))
             return
     elif text == SAVE:
         for key in ("first", "trial"):
-            if draft[key] and draft[key] < today:
-                await message.answer("Дата уже прошла. Обновите её перед сохранением.")
-                await prompt(message, state, draft, today, key)
+            if draft[key] and draft[key] < today():
+                await prompt(message, draft, key, "Дата уже прошла. ")
                 return
-        store.add(message.chat.id, **draft)
-        await state.clear()
+        storage.add(db, owner, draft)
+        del drafts[owner]
         await message.answer(
             f"Подписка «{draft['name']}» добавлена. Все подписки — /list.",
             reply_markup=ReplyKeyboardRemove(),
@@ -149,8 +144,8 @@ async def advance(message, state, store):
     else:
         for key, label in FIELDS.items():
             if text == label:
-                await prompt(message, state, draft, today, key)
+                await prompt(message, draft, key)
                 return
         await message.answer("Нажмите «Сохранить» или выберите поле на клавиатуре.")
         return
-    await prompt(message, state, draft, today)
+    await prompt(message, draft)

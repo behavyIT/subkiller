@@ -1,71 +1,98 @@
-from sqlalchemy import Boolean, Column, Date, Integer, String, create_engine, select
-from sqlalchemy.orm import declarative_base, sessionmaker
-
-Base = declarative_base()
+import sqlite3
+from datetime import date
 
 
-class Subscription(Base):
-    __tablename__ = "subscriptions"
-    __table_args__ = ({"sqlite_autoincrement": True},)
+def open_db(path):
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            cents INTEGER NOT NULL,
+            currency TEXT NOT NULL,
+            period TEXT NOT NULL,
+            first DATE NOT NULL,
+            category TEXT NOT NULL,
+            trial DATE,
+            lead INTEGER NOT NULL,
+            unused INTEGER NOT NULL,
+            notified_payment DATE,
+            notified_trial DATE
+        )
+    """)
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS ix_subscriptions_owner ON subscriptions(owner)"
+    )
+    return db
 
-    id = Column(Integer, primary_key=True)
-    owner = Column(Integer, nullable=False, index=True)
-    name = Column(String, nullable=False)
-    cents = Column(Integer, nullable=False)
-    currency = Column(String, nullable=False)
-    period = Column(String, nullable=False)
-    first = Column(Date, nullable=False)
-    category = Column(String, nullable=False)
-    trial = Column(Date)
-    lead = Column(Integer, nullable=False)
-    unused = Column(Boolean, nullable=False, default=False)
-    notified_payment = Column(Date)
-    notified_trial = Column(Date)
+
+def add(db, owner, draft):
+    values = draft.copy()
+    values["owner"] = owner
+    values["first"] = draft["first"].isoformat()
+    if draft["trial"]:
+        values["trial"] = draft["trial"].isoformat()
+
+    db.execute(
+        """
+        INSERT INTO subscriptions
+            (owner, name, cents, currency, period, first, category, trial, lead, unused)
+        VALUES
+            (:owner, :name, :cents, :currency, :period, :first, :category, :trial, :lead, 0)
+    """,
+        values,
+    )
+    db.commit()
 
 
-class Store:
-    def __init__(self, path):
-        self.engine = create_engine(f"sqlite:///{path}")
-        Base.metadata.create_all(self.engine)
-        self.session = sessionmaker(bind=self.engine, expire_on_commit=False)
+def subscriptions(db, owner=None):
+    if owner is None:
+        rows = db.execute("SELECT * FROM subscriptions ORDER BY id")
+    else:
+        rows = db.execute(
+            "SELECT * FROM subscriptions WHERE owner = ? ORDER BY id", (owner,)
+        )
 
-    def add(self, owner, **values):
-        with self.session() as db:
-            sub = Subscription(owner=owner, **values)
-            db.add(sub)
-            db.commit()
-        return sub
+    result = []
+    for row in rows:
+        sub = dict(row)
+        for key in ("first", "trial", "notified_payment", "notified_trial"):
+            if sub[key]:
+                sub[key] = date.fromisoformat(sub[key])
+        result.append(sub)
+    return result
 
-    def subscriptions(self, owner=None):
-        query = select(Subscription).order_by(Subscription.id)
-        if owner is not None:
-            query = query.where(Subscription.owner == owner)
-        with self.session() as db:
-            return db.scalars(query).all()
 
-    def change(self, owner, ident, action):
-        with self.session() as db:
-            sub = db.get(Subscription, ident)
-            if sub is None or sub.owner != owner:
-                return None
-            if action == "ask":
-                return sub
-            if action == "delete":
-                db.delete(sub)
-            elif action == "unused":
-                sub.unused = True
-            elif action == "used":
-                sub.unused = False
-            db.commit()
-            return sub
+def change(db, owner, ident, action):
+    keys = (owner, ident)
+    row = db.execute(
+        "SELECT name FROM subscriptions WHERE owner = ? AND id = ?", keys
+    ).fetchone()
+    if not row:
+        return None
 
-    def mark_sent(self, ident, day, payment, trial):
-        with self.session() as db:
-            sub = db.get(Subscription, ident)
-            if sub is None:
-                return
-            if payment:
-                sub.notified_payment = day
-            if trial:
-                sub.notified_trial = day
-            db.commit()
+    if action == "delete":
+        db.execute("DELETE FROM subscriptions WHERE owner = ? AND id = ?", keys)
+    elif action in ("used", "unused"):
+        db.execute(
+            "UPDATE subscriptions SET unused = ? WHERE owner = ? AND id = ?",
+            (action == "unused", owner, ident),
+        )
+    db.commit()
+    return row["name"]
+
+
+def mark_sent(db, sub, day, payment):
+    if day == payment:
+        db.execute(
+            "UPDATE subscriptions SET notified_payment = ? WHERE id = ?",
+            (day.isoformat(), sub["id"]),
+        )
+    if day == sub["trial"]:
+        db.execute(
+            "UPDATE subscriptions SET notified_trial = ? WHERE id = ?",
+            (day.isoformat(), sub["id"]),
+        )
+    db.commit()

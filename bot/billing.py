@@ -20,8 +20,8 @@ CATEGORIES = (
 
 
 def next_payment(sub, today):
-    payment = sub.first
-    if sub.period == "week":
+    payment = sub["first"]
+    if sub["period"] == "week":
         while payment < today:
             payment += timedelta(weeks=1)
         return payment
@@ -29,12 +29,12 @@ def next_payment(sub, today):
     months = {"month": 1, "quarter": 3, "year": 12}
     while payment < today:
         year = payment.year
-        month = payment.month + months[sub.period]
+        month = payment.month + months[sub["period"]]
         if month > 12:
             month -= 12
             year += 1
         last_day = calendar.monthrange(year, month)[1]
-        day = min(sub.first.day, last_day)
+        day = min(sub["first"].day, last_day)
         payment = date(year, month, day)
     return payment
 
@@ -45,25 +45,25 @@ def money(cents):
 
 
 def cost(sub):
-    return f"{money(sub.cents)} {sub.currency} · {PERIODS[sub.period].lower()}"
+    return f"{money(sub['cents'])} {sub['currency']} · {PERIODS[sub['period']].lower()}"
 
 
 def details(sub, today):
     lines = [
-        sub.name + (" · Не пользуюсь" if sub.unused else ""),
-        f"{cost(sub)} · {sub.category}",
+        sub["name"] + (" · Не пользуюсь" if sub.get("unused") else ""),
+        f"{cost(sub)} · {sub['category']}",
         f"Списание {next_payment(sub, today):%d.%m.%Y}",
     ]
-    if sub.trial and sub.trial >= today:
-        lines.append(f"Пробный период до {sub.trial:%d.%m.%Y}")
+    if sub["trial"] and sub["trial"] >= today:
+        lines.append(f"Пробный период до {sub['trial']:%d.%m.%Y}")
     return "\n".join(lines)
 
 
 def totals(subs, target=None, rates=None):
     result = {}
     for sub in subs:
-        annual_cost = Decimal(sub.cents) * MULTIPLIER[sub.period]
-        unit = sub.currency
+        annual_cost = Decimal(sub["cents"]) * MULTIPLIER[sub["period"]]
+        unit = sub["currency"]
         if target and target != unit:
             if not rates or unit not in rates or target not in rates:
                 raise ValueError(
@@ -77,13 +77,12 @@ def totals(subs, target=None, rates=None):
 
         group = result[unit]
         group["total"] += annual_cost
-        if sub.unused:
+        if sub["unused"]:
             group["unused"] += annual_cost
 
         categories = group["categories"]
-        if sub.category not in categories:
-            categories[sub.category] = 0
-        categories[sub.category] += annual_cost
+        name = sub["category"]
+        categories[name] = categories.get(name, 0) + annual_cost
     return result
 
 

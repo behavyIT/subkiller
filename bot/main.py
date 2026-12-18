@@ -1,48 +1,38 @@
 import asyncio
 import logging
+import os
 import sys
-from datetime import datetime
 from pathlib import Path
-
-if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
-from aiogram.fsm.storage.memory import SimpleEventIsolation
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from bot import config
-from bot.reminders import notify
-from bot.storage import Store
+ROOT = Path(__file__).resolve().parents[1]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
+from bot.reminders import check_reminders
+from bot.storage import open_db
 from bot.telegram import COMMANDS, router
 
 
 async def run():
-    if not config.BOT_TOKEN:
+    token = os.getenv("BOT_TOKEN", "").strip()
+    if not token:
         raise SystemExit("Укажите BOT_TOKEN от @BotFather в файле .env")
 
-    store = Store(config.DATABASE_PATH)
-    dp = Dispatcher(events_isolation=SimpleEventIsolation())
-    dp.include_router(router(store))
-    scheduler = AsyncIOScheduler(timezone=config.TIMEZONE)
-    async with Bot(
-        config.BOT_TOKEN, default=DefaultBotProperties(link_preview_is_disabled=True)
-    ) as bot:
+    dp = Dispatcher(disable_fsm=True)
+    dp.include_router(router)
+    defaults = DefaultBotProperties(link_preview_is_disabled=True)
+    async with Bot(token, default=defaults) as bot:
         await bot.set_my_commands(COMMANDS)
-        scheduler.add_job(
-            notify,
-            "interval",
-            minutes=5,
-            args=(bot, store),
-            next_run_time=datetime.now(config.TIMEZONE),
-        )
-        scheduler.start()
+        db = open_db(os.getenv("DATABASE_PATH", ROOT / "subkiller.db"))
+        task = asyncio.create_task(check_reminders(bot, db))
         try:
-            await dp.start_polling(bot, close_bot_session=False)
+            await dp.start_polling(bot, db=db, close_bot_session=False)
         finally:
-            scheduler.shutdown(wait=False)
-            store.engine.dispose()
+            task.cancel()
+            db.close()
 
 
 if __name__ == "__main__":
