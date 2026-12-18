@@ -27,9 +27,7 @@ COMMANDS = [
     BotCommand(command="remove", description="Удалить запись"),
     BotCommand(command="cancel", description="Отменить ввод"),
 ]
-HELP = """SubKiller · Контроль подписок
-
-/add — добавить подписку вручную
+HELP = """/add — добавить подписку вручную
 /list — посмотреть подписки и отметить «Не пользуюсь»
 /total — расходы по категориям за месяц и год
 /convert — общие расходы в рублях
