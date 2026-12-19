@@ -1,10 +1,13 @@
+import ssl
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from xml.etree import ElementTree
 
 import aiohttp
+import certifi
 
 URL = "https://www.cbr.ru/scripts/XML_daily.asp"
+SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 
 async def daily_rates(today):
@@ -12,7 +15,7 @@ async def daily_rates(today):
         params = {"date_req": today.strftime("%d/%m/%Y")}
         timeout = aiohttp.ClientTimeout(total=8)
         async with aiohttp.request(
-            "GET", URL, params=params, timeout=timeout
+            "GET", URL, params=params, timeout=timeout, ssl=SSL_CONTEXT
         ) as response:
             response.raise_for_status()
             root = ElementTree.fromstring(await response.read())
